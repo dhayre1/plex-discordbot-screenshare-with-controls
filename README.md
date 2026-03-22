@@ -2,6 +2,12 @@
 
 Control Plex playback, play films/shows from Discord slash commands via a headless Ubuntu VM running Firefox. Media plays in the browser and is screen-shared to a Discord voice channel, giving everyone in the call a synchronized viewing experience.
 
+![Screenshot of a suggest and play commands](https://github.com/f00d4tehg0dz/plex-discordbot-screenshare-with-controls/blob/main/screenshots/screenshot-1.png)
+![Screenshot of a video playing](https://github.com/f00d4tehg0dz/plex-discordbot-screenshare-with-controls/blob/main/screenshots/screenshot-2.png)
+
+**Disclaimer**
+This requires extensive knowledge of reverse proxies, Discord bot hosting, virtual machines/Kasm containers, and tunneling (cloudflare)
+
 ## Architecture
 
 ```
@@ -70,33 +76,6 @@ Discord /play "movie name"
 | Firefox Extension | JavaScript | `plex-firefox-ext/` | Browser automation, player control |
 | nginx Config | nginx | `discord-websocket-nginx.conf` | Reverse proxy (WSS + HTTP) |
 | Install Script | Bash | `ubuntu-vm-install.sh` | Automated VM provisioning |
-
-## Directory Structure
-
-```
-virtualmachine-discord-screenshare/
-├── plex-discord-bot/                 # Discord bot (Node.js)
-│   ├── src/
-│   │   ├── Commands/                 # Slash commands (play, pause, skip, etc.)
-│   │   ├── Events/                   # Discord event handlers
-│   │   ├── Structures/               # Bot client framework
-│   │   └── Utilities/                # PlexAPI, WebSocketClient, VMRouter
-│   ├── package.json
-│   └── .env                          # Bot secrets
-├── plex-firefox-ext/                 # Firefox extension
-│   ├── manifest.json                 # WebExtensions v3 manifest
-│   ├── background.js                 # WS client, command router
-│   ├── content.js                    # DOM player control
-│   ├── build-xpi.js                  # XPI packager
-│   └── plex-discord-control@local.xpi
-├── plex-discord-server.py            # Python WS server + HTTP API
-├── websocket-proxy.py                # WSS termination proxy
-├── ubuntu-vm-install.sh              # Full VM setup (13 steps)
-├── ubuntu-vm-startup.sh              # Session startup (PipeWire, Firefox)
-├── discord-websocket-nginx.conf      # nginx reverse proxy config
-├── .env                              # Root config (network, SSL, Plex)
-└── SETUP.md                          # Detailed setup guide
-```
 
 ## Discord Commands
 
