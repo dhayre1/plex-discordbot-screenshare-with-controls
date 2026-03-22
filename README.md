@@ -3,10 +3,9 @@
 Control Plex playback, play films/shows from Discord slash commands via a headless Ubuntu VM running Firefox. Media plays in the browser and is screen-shared to a Discord voice channel, giving everyone in the call a synchronized viewing experience.
 
 ![Screenshot of a suggest and play commands](https://github.com/f00d4tehg0dz/plex-discordbot-screenshare-with-controls/blob/main/screenshots/screenshot-1.png)
-![Screenshot of a video playing](https://github.com/f00d4tehg0dz/plex-discordbot-screenshare-with-controls/blob/main/screenshots/screenshot-2.png)
 
 **Disclaimer**
-This requires extensive knowledge of reverse proxies, Discord bot hosting, virtual machines/Kasm containers, and tunneling (cloudflare)
+This requires extensive knowledge of reverse proxies, Discord bot hosting, virtual machines/Kasm containers, and tunneling (Cloudflare)
 
 ## Architecture
 
@@ -37,6 +36,8 @@ Discord Server (users type /play, /pause, /skip, etc.)
                                                             |  port 32400                |
                                                             +----------------------------+
 ```
+
+![Screenshot of a video playing](https://github.com/f00d4tehg0dz/plex-discordbot-screenshare-with-controls/blob/main/screenshots/screenshot-2.png)
 
 ### Data Flow
 
