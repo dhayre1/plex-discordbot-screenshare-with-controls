@@ -6,7 +6,7 @@ Control Plex playback, play films/shows from Discord slash commands via a headle
 
 **Disclaimer**
 This requires extensive knowledge of reverse proxies, Discord bot hosting, virtual machines/Kasm containers, and tunneling (Cloudflare). 
-The configs can be modified to your network and setup needs. It's currently configured for a Discord Bot hosted on a Virtual Private Server (VPS), which routes through Cloudflare to a Reverse proxy server that routes to my Homelab hosting both Plex and Virtual Machines. 
+The **configs can be modified** to your network and setup needs. It's currently configured for a Discord Bot hosted on a Virtual Private Server (VPS), which routes through Cloudflare to a Reverse proxy server that routes to my Homelab hosting both Plex and Virtual Machines. 
 Each Virtual Machine has Firefox with a custom Firefox extension and Discord manually enabled. The rest is automated via scripts. Make sure to modify both .env files. 
 
 ## Architecture
