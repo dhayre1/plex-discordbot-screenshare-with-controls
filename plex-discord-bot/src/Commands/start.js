@@ -14,14 +14,15 @@ class StartCommand extends Command {
 				try {
 					await interaction.deferReply({ ephemeral: false });
 
-					if (!interaction.plexApi) {
+					if (!interaction.mediaApi) {
 						return interaction.editReply({
-							content: '❌ Plex VM not available for this server. Check your configuration.',
+							content: '❌ Media VM not available for this server. Check your configuration.',
 						});
 					}
 
-					logger.log('Creating new play queue');
-					const queueId = await interaction.plexApi.createPlayQueue();
+					const backendLabel = interaction.backend === 'jellyfin' ? 'Jellyfin' : 'Plex';
+					logger.log(`Creating new ${backendLabel} play queue`);
+					const queueId = await interaction.mediaApi.createPlayQueue();
 
 					const embed = new EmbedBuilder()
 						.setColor(0x51267)
@@ -30,7 +31,7 @@ class StartCommand extends Command {
 						.addFields(
 							{
 								name: 'Queue ID',
-								value: queueId,
+								value: String(queueId || 'n/a'),
 								inline: true,
 							},
 							{
@@ -41,7 +42,7 @@ class StartCommand extends Command {
 							{
 								name: '📌 Next Steps',
 								value:
-									'1. Go to your Plex web player in Firefox\n' +
+									`1. Go to your ${backendLabel} web player in Firefox\n` +
 									'2. Refresh the page to load the new queue\n' +
 									'3. Click play to start the shuffled playlist\n' +
 									'4. Use Firefox controls to pause/seek',

@@ -41,7 +41,7 @@ class PlayCommand extends Command {
 	constructor() {
 		super({
 			name: 'play',
-			description: '🎬 Search Plex and choose what to play',
+			description: '🎬 Search your media library and choose what to play',
 			type: 'SLASH',
 			slashCommandOptions: [
 				{
@@ -67,20 +67,21 @@ class PlayCommand extends Command {
 						25
 					);
 
-					if (!interaction.plexApi) {
+					if (!interaction.mediaApi) {
 						return interaction.editReply({
 							content:
-								'❌ Plex VM not available for this server. Check your configuration.',
+								'❌ Media VM not available for this server. Check your configuration.',
 						});
 					}
 
-					// ── Search Plex ──────────────────────────────────────────
-					logger.log(`Searching Plex for: "${query}"`);
+					const backendLabel = interaction.backend === 'jellyfin' ? 'Jellyfin' : 'Plex';
+
+					logger.log(`Searching ${backendLabel} for: "${query}"`);
 					await interaction.editReply({
-						content: `🔍 Searching Plex for "${query}"…`,
+						content: `🔍 Searching ${backendLabel} for "${query}"…`,
 					});
 
-					const searchResults = await interaction.plexApi.search(query);
+					const searchResults = await interaction.mediaApi.search(query);
 					const allItems = searchResults?.Metadata || [];
 
 					if (allItems.length === 0) {
@@ -212,7 +213,7 @@ class PlayCommand extends Command {
 			.setTimestamp();
 
 		try {
-			await interaction.plexApi.playMedia(item.key);
+			await interaction.mediaApi.playMedia(item.key);
 
 			// Wait for the Plex page to load + video to start
 			await new Promise((r) => setTimeout(r, 3000));

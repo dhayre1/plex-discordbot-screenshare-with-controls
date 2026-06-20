@@ -5,13 +5,13 @@ FROM node:20-alpine
 WORKDIR /usr/src/app
 
 # Copy package.json and package-lock.json
-COPY package.json package-lock.json ./
+COPY plex-discord-bot/package.json plex-discord-bot/package-lock.json ./
 
 # Install dependencies
 RUN npm install
 
 # Copy the rest of your application code
-COPY . .
+COPY plex-discord-bot/ .
 
 # Expose the port the app runs on
 EXPOSE 3000

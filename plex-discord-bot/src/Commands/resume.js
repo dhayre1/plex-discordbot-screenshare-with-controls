@@ -8,7 +8,7 @@ class ResumeCommand extends Command {
 	constructor() {
 		super({
 			name: 'resume',
-			description: '▶️ Resume Plex playback via Firefox extension',
+			description: '▶️ Resume media playback via Firefox extension',
 			type: 'SLASH',
 			run: async (_, interaction) => {
 				try {
@@ -25,8 +25,8 @@ class ResumeCommand extends Command {
 									.setDescription(
 										'WebSocket connection not ready.\n\n' +
 										'**Requirements:**\n' +
-										'• Firefox with Plex Discord Control extension installed\n' +
-										'• Navigate to your Plex server\n' +
+										'• Firefox with the media Discord Control extension installed\n' +
+										'• Navigate to your media server\n' +
 										'• Keep Firefox window open'
 									)
 									.setFooter({ text: 'WebSocket connection required' })
@@ -44,7 +44,7 @@ class ResumeCommand extends Command {
 							new EmbedBuilder()
 								.setColor(0x00AA00)
 								.setTitle('▶️ Playback Resumed')
-								.setDescription('Plex playback has been resumed via Discord')
+								.setDescription('Media playback has been resumed via Discord')
 								.setFooter({ text: 'Firefox extension control' })
 								.setTimestamp(),
 						],
@@ -57,7 +57,7 @@ class ResumeCommand extends Command {
 								new EmbedBuilder()
 									.setColor(0xFF6B6B)
 									.setTitle('❌ Command Failed')
-									.setDescription(`**Error:** ${error.message}\n\n**Troubleshooting:**\nMake sure Firefox is open with Plex loaded`)
+									.setDescription(`**Error:** ${error.message}\n\n**Troubleshooting:**\nMake sure Firefox is open with your media player loaded`)
 									.setTimestamp(),
 							],
 						});

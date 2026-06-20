@@ -50,17 +50,17 @@ class SuggestCommand extends Command {
 						});
 					}
 
-					if (!interaction.plexApi) {
+					if (!interaction.mediaApi) {
 						return await interaction.editReply({
-							content: '❌ Plex VM not available for this server. Check your configuration.',
+							content: '❌ Media VM not available for this server. Check your configuration.',
 						});
 					}
 
-					// Search Plex for each suggestion
+					// Search the active backend (Plex or Jellyfin) for each suggestion
 					const results = [];
 					for (const suggestion of suggestions.slice(0, 5)) {
 						try {
-							const searchResults = await interaction.plexApi.search(suggestion.title);
+							const searchResults = await interaction.mediaApi.search(suggestion.title);
 							if (searchResults?.Metadata && searchResults.Metadata.length > 0) {
 								const match = searchResults.Metadata[0];
 								results.push({

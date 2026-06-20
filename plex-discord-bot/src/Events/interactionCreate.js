@@ -1,29 +1,41 @@
 import Event from '../Structures/Event.js';
 import Logger from '../Utilities/Logger.js';
 import { EmbedBuilder } from 'discord.js';
-import { getWSClientForGuild, getPlexConfigForGuild } from '../Utilities/VMRouter.js';
-import { createPlexAPI } from '../Utilities/PlexAPI.js';
+import { getWSClientForGuild, getMediaConfigForGuild, createMediaAPI } from '../Utilities/VMRouter.js';
 
 const logger = new Logger('InteractionEvent');
 
 /**
  * Resolve guild-specific VM resources and attach them to the interaction so
- * commands can use interaction.wsClient and interaction.plexApi directly.
+ * commands can use interaction.wsClient and interaction.mediaApi directly.
  */
 async function resolveGuildVM(interaction) {
-	const guildId = interaction.guildId;
-	if (!guildId) return;
+	const guildId = interaction.guildId || interaction.guild?.id || null;
 
 	try {
 		const wsClient = await getWSClientForGuild(guildId);
-		const cfg = getPlexConfigForGuild(guildId);
+		const cfg = getMediaConfigForGuild(guildId);
+
+		if (wsClient && !wsClient.isReady()) {
+			logger.log('resolveGuildVM: wsClient not ready, attempting connect...');
+			try { await wsClient.connect(); } catch (_) {}
+		}
+
+		const mediaApi = createMediaAPI({ ...cfg, wsClient });
+
+		logger.log(`resolveGuildVM: guildId=${guildId}, backend=${mediaApi.backend || cfg.backend}, wsReady=${wsClient?.isReady?.()}`);
 		interaction.wsClient = wsClient;
-		interaction.plexApi  = createPlexAPI({ ...cfg, wsClient });
+		interaction.mediaApi = mediaApi;
+		// Back-compat alias — older code may still read interaction.plexApi
+		interaction.plexApi  = mediaApi;
+		interaction.backend  = mediaApi.backend || cfg.backend || 'plex';
 	} catch (err) {
-		logger.warn(`VM resolution failed for guild ${guildId}: ${err.message}`);
-		// Leave interaction.wsClient / interaction.plexApi undefined;
-		// commands handle the null case themselves.
+		logger.error(`resolveGuildVM FAILED: ${err.message}`);
 	}
+}
+
+function backendLabel(backend) {
+	return backend === 'jellyfin' ? 'Jellyfin' : 'Plex';
 }
 
 class InteractionCreateEvent extends Event {
@@ -31,10 +43,8 @@ class InteractionCreateEvent extends Event {
 		super({
 			event: 'interactionCreate',
 			run: async (client, interaction) => {
-				// Attach guild VM resources before handling any interaction
 				await resolveGuildVM(interaction);
 
-				// Handle slash commands
 				if (interaction.isChatInputCommand()) {
 					const command = client.commands.get(interaction.commandName);
 
@@ -69,8 +79,9 @@ class InteractionCreateEvent extends Event {
 					}
 				}
 
-				// Handle select menu interactions
 				if (interaction.isStringSelectMenu()) {
+					const label = backendLabel(interaction.backend);
+
 					if (interaction.customId === 'suggest_select') {
 						try {
 							await interaction.deferReply({ ephemeral: false });
@@ -90,22 +101,20 @@ class InteractionCreateEvent extends Event {
 
 							if (!selected.plexKey) {
 								return await interaction.editReply({
-									content: `⚠️ **${selected.title}** is not available in your Plex library. Please add it to watch it!`,
+									content: `⚠️ **${selected.title}** is not available in your ${label} library. Please add it to watch it!`,
 								});
 							}
 
-							if (!interaction.plexApi) {
+							if (!interaction.mediaApi) {
 								return await interaction.editReply({
-									content: '❌ Plex VM not available for this server. Check your configuration.',
+									content: `❌ ${label} VM not available for this server. Check your configuration.`,
 								});
 							}
 
-							// Queue the selected media
-							await interaction.plexApi.playMedia(selected.plexKey);
+							await interaction.mediaApi.playMedia(selected.plexKey);
 
 							let responseText = `▶️ Queued **${selected.plexTitle}** for playback!`;
 
-							// Try to send play and fullscreen commands
 							try {
 								const wsClient = interaction.wsClient;
 								if (wsClient && wsClient.isReady()) {
@@ -132,7 +141,6 @@ class InteractionCreateEvent extends Event {
 						}
 					}
 
-					// ── /play select handler ─────────────────────────────────
 					if (interaction.customId === 'play_select') {
 						try {
 							await interaction.deferReply({ ephemeral: false });
@@ -150,21 +158,19 @@ class InteractionCreateEvent extends Event {
 							const year = selected.year ? ` (${selected.year})` : '';
 							logger.log(`Play selection: ${selected.title}${year}`);
 
-							if (!interaction.plexApi) {
+							if (!interaction.mediaApi) {
 								return await interaction.editReply({
-									content: '❌ Plex VM not available for this server.',
+									content: `❌ ${label} VM not available for this server.`,
 								});
 							}
 
-							// Start playback via Firefox extension
 							const embed = new EmbedBuilder()
 								.setColor(0xe5a00d)
 								.setTitle(`🎬 Playing: ${selected.title}${year}`)
 								.setTimestamp();
 
-							await interaction.plexApi.playMedia(selected.key);
+							await interaction.mediaApi.playMedia(selected.key);
 
-							// Wait for Plex page to load and video to start
 							await new Promise((r) => setTimeout(r, 3000));
 
 							try {
@@ -180,7 +186,6 @@ class InteractionCreateEvent extends Event {
 								embed.setFooter({ text: '▶️ Playing — press F for fullscreen' });
 							}
 
-							// Clean up stored results
 							global.playResults.delete(interaction.user.id);
 
 							return await interaction.editReply({

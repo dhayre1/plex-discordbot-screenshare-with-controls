@@ -1,5 +1,7 @@
 import WebSocketClient from './WebSocketClient.js';
 import Logger from './Logger.js';
+import { createPlexAPI } from './PlexAPI.js';
+import { createJellyfinAPI } from './JellyfinAPI.js';
 
 const logger = new Logger('VMRouter');
 
@@ -7,19 +9,30 @@ const logger = new Logger('VMRouter');
  * Per-guild VM configuration.
  * Populated from GUILD_VM_CONFIG env var (JSON) at startup.
  *
- * Each entry shape:
+ * Each entry shape (Plex backend):
  *   {
- *     wsUrl:        "ws://vm-ip:8765"          // plex-discord-server WS endpoint
- *     proxyUrl:     "http://vm-ip:8080"        // HTTP API proxy (search, playQueues)
- *     ip:           "vm-ip"                    // Plex server IP
- *     port:         "32400"                    // Plex server port
- *     plexToken:    "..."                      // Plex auth token for this account
- *     plexClientId: "..."                      // Plex client identifier
- *     machineIdent: "..."                      // Plex server machine identifier
+ *     backend:      "plex",                        // optional, defaults to MEDIA_BACKEND env
+ *     wsUrl:        "ws://vm-ip:8765/discord",     // plex-discord-server WS endpoint
+ *     proxyUrl:     "http://vm-ip:8080",           // HTTP API proxy
+ *     ip:           "vm-ip",
+ *     port:         "32400",
+ *     plexToken:    "...",
+ *     plexClientId: "...",
+ *     machineIdent: "..."
  *   }
  *
- * Example GUILD_VM_CONFIG (single-line JSON string in .env):
- *   GUILD_VM_CONFIG={"111111111111":{"wsUrl":"ws://192.168.1.101:8765","proxyUrl":"http://192.168.1.101:8080","ip":"192.168.1.101","port":"32400","plexToken":"token1","plexClientId":"clientid1","machineIdent":"machineid1"}}
+ * Each entry shape (Jellyfin backend):
+ *   {
+ *     backend:        "jellyfin",
+ *     wsUrl:          "ws://vm-ip:8765/discord",
+ *     proxyUrl:       "http://vm-ip:8080",
+ *     jellyfinUrl:    "http://vm-ip:8096",
+ *     jellyfinApiKey: "...",
+ *     jellyfinUserId: "..."
+ *   }
+ *
+ * The bot will only enable ONE backend per guild — Plex and Jellyfin cannot run
+ * concurrently on the same VM tab.
  */
 
 /** @type {Map<string, Object>} guildId → VM config */
@@ -28,21 +41,24 @@ const vmConfigs = new Map();
 /** @type {Map<string, WebSocketClient>} wsUrl → WebSocketClient instance */
 const wsClientPool = new Map();
 
+const DEFAULT_BACKEND = (process.env.MEDIA_BACKEND || 'plex').toLowerCase();
+
 // ── Parse GUILD_VM_CONFIG on module load ──────────────────────────────────────
 (function parseVMConfig() {
 	const raw = process.env.GUILD_VM_CONFIG;
 	if (!raw) {
-		logger.log('GUILD_VM_CONFIG not set — running in single-VM mode (all guilds share one VM)');
+		logger.log(`GUILD_VM_CONFIG not set — single-VM mode (backend=${DEFAULT_BACKEND})`);
 		return;
 	}
 	try {
 		const parsed = JSON.parse(raw);
 		for (const [guildId, cfg] of Object.entries(parsed)) {
+			if (!cfg.backend) cfg.backend = DEFAULT_BACKEND;
 			vmConfigs.set(guildId, cfg);
 		}
 		logger.success(`Loaded ${vmConfigs.size} guild→VM mapping(s):`);
 		for (const [guildId, cfg] of vmConfigs) {
-			logger.log(`  Guild ${guildId} → ${cfg.wsUrl}`);
+			logger.log(`  Guild ${guildId} → ${cfg.wsUrl} (${cfg.backend})`);
 		}
 	} catch (err) {
 		logger.error(`Failed to parse GUILD_VM_CONFIG JSON: ${err.message}`);
@@ -55,81 +71,89 @@ const wsClientPool = new Map();
 /**
  * Return the VM config for a guild.
  * Falls back to env-var defaults for backward-compatible single-VM mode.
- * @param {string} guildId
- * @returns {Object} VM config object
  */
 export function getVMConfig(guildId) {
 	if (vmConfigs.has(guildId)) {
 		return vmConfigs.get(guildId);
 	}
-	// Single-VM fallback — same values the old singletons read directly
 	return {
-		wsUrl:        process.env.DISCORD_BOT_WS_URL || 'ws://localhost:8765/discord',
-		proxyUrl:     process.env.PLEX_API_PROXY     || 'http://localhost:8080',
-		ip:           process.env.IP,
-		port:         process.env.PORT               || '32400',
-		plexToken:    process.env.PLEX_TOKEN,
-		plexClientId: process.env.PLEX_CLIENT_ID,
-		machineIdent: process.env.MACHINE_IDENT,
+		backend:        DEFAULT_BACKEND,
+		wsUrl:          process.env.DISCORD_BOT_WS_URL || 'ws://localhost:8765/discord',
+		proxyUrl:       process.env.MEDIA_API_PROXY    || process.env.PLEX_API_PROXY || 'http://localhost:8080',
+
+		// Plex fields
+		ip:             process.env.IP,
+		port:           process.env.PORT               || '32400',
+		plexToken:      process.env.PLEX_TOKEN,
+		plexClientId:   process.env.PLEX_CLIENT_ID,
+		machineIdent:   process.env.MACHINE_IDENT,
+
+		// Jellyfin fields
+		jellyfinUrl:    process.env.JELLYFIN_URL,
+		jellyfinApiKey: process.env.JELLYFIN_API_KEY,
+		jellyfinUserId: process.env.JELLYFIN_USER_ID,
 	};
 }
 
 /**
- * Get (or create and connect) a WebSocketClient for a guild's VM.
- * Clients are pooled by WS URL so VMs shared by multiple guilds reuse one connection.
- * @param {string} guildId
- * @returns {Promise<WebSocketClient>}
+ * Get (or create) a WebSocketClient for a guild's VM. Pooled by URL so VMs
+ * shared across guilds reuse the same connection.
  */
 export async function getWSClientForGuild(guildId) {
 	const { wsUrl } = getVMConfig(guildId);
 
 	if (wsClientPool.has(wsUrl)) {
 		const existing = wsClientPool.get(wsUrl);
-		// Happy path: already connected
 		if (existing.isReady()) return existing;
-		// If a connect is in progress (e.g. prewarm or auto-reconnect), wait for it
 		if (existing._connectingPromise) {
 			try { await existing._connectingPromise; } catch (_) {}
 		}
 		return existing;
 	}
 
-	// No client in pool yet — create one and start connecting
 	const client = new WebSocketClient(wsUrl);
 	wsClientPool.set(wsUrl, client);
 	try {
 		await client.connect();
 	} catch (err) {
-		// Connection failed on first attempt; client will keep retrying via _scheduleReconnect.
-		// Keep the pool entry so future commands use the same auto-reconnecting client.
 		logger.warn(`Initial connect to ${wsUrl} failed: ${err.message} — auto-retry active`);
 		throw new Error(`VMRouter: could not connect to ${wsUrl}: ${err.message}`);
 	}
 	return client;
 }
 
-/**
- * Return the VM config for a guild, suitable for passing to createPlexAPI().
- * @param {string} guildId
- * @returns {Object}
- */
+/** Back-compat helper — same as getVMConfig. */
 export function getPlexConfigForGuild(guildId) {
 	return getVMConfig(guildId);
 }
 
+export function getMediaConfigForGuild(guildId) {
+	return getVMConfig(guildId);
+}
+
 /**
- * Whether multi-VM mode is active (GUILD_VM_CONFIG was set and parsed).
+ * Factory — pick the right backend client (Plex or Jellyfin) for a guild.
+ * Pass through wsClient so the API instance can share the guild's tunnel.
  */
+export function createMediaAPI(cfg) {
+	const backend = (cfg.backend || DEFAULT_BACKEND).toLowerCase();
+	if (backend === 'jellyfin') return createJellyfinAPI(cfg);
+	return createPlexAPI(cfg);
+}
+
 export function isMultiVM() {
 	return vmConfigs.size > 0;
 }
 
+export function getDefaultBackend() {
+	return DEFAULT_BACKEND;
+}
+
 /**
- * Pre-connect to all configured VM WebSocket endpoints.
- * Call once at startup so the first slash command doesn't stall waiting for the tunnel.
+ * Pre-connect to all configured VM WebSocket endpoints so the first slash
+ * command isn't slow waiting for the tunnel.
  */
 export async function prewarmConnections() {
-	// Collect all unique WS URLs (multi-VM or single-VM)
 	const urls = vmConfigs.size > 0
 		? [...new Set([...vmConfigs.values()].map(c => c.wsUrl))]
 		: [getVMConfig(null).wsUrl];
@@ -147,12 +171,16 @@ export async function prewarmConnections() {
 	}
 }
 
-/**
- * Human-readable summary of registered guild→VM mappings.
- */
 export function getVMSummary() {
-	if (vmConfigs.size === 0) return 'Single-VM mode (GUILD_VM_CONFIG not set)';
+	if (vmConfigs.size === 0) {
+		return `Single-VM mode (backend=${DEFAULT_BACKEND})`;
+	}
 	return [...vmConfigs.entries()]
-		.map(([g, c]) => `• Guild \`${g}\` → \`${c.wsUrl}\` (Plex @ ${c.ip}:${c.port})`)
+		.map(([g, c]) => {
+			const server = c.backend === 'jellyfin'
+				? `Jellyfin @ ${c.jellyfinUrl}`
+				: `Plex @ ${c.ip}:${c.port}`;
+			return `• Guild \`${g}\` → \`${c.wsUrl}\` (${server})`;
+		})
 		.join('\n');
 }

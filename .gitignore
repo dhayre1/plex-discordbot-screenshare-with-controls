@@ -25,3 +25,4 @@ plex-firefox-ext/build/background.js
 discord-websocket-nginx.conf
 vnc_startup.sh.bak
 .vscode/mcp.json
+docker-env
