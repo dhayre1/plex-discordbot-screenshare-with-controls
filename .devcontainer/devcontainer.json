@@ -1,0 +1,22 @@
+{
+  "name": "Local VC Screenshare Bot",
+  "image": "mcr.microsoft.com/devcontainers/base:ubuntu",
+  "features": {
+    "ghcr.io/devcontainers/features/desktop-lite:1": {
+      "version": "latest",
+      "webPort": "6080"
+    },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "20"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.11"
+    }
+  },
+  "forwardPorts": [6080, 8080],
+  "portsAttributes": {
+    "6080": { "label": "Firefox Desktop (noVNC)" },
+    "8080": { "label": "Local Media Uploader & Player" }
+  },
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y firefox && pip install websockets aiohttp && cd plex-discord-bot && npm install"
+}

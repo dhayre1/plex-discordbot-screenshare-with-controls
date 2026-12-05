@@ -613,6 +613,8 @@ async def setup_http_api():
     app.router.add_get('/playQueues', play_queues_handler)
     app.router.add_get('/identity',   server_identity_handler)
     app.router.add_get('/random',     random_handler)
+    from local_media_addon import register_local_media_routes
+    register_local_media_routes(app, server_instance=self)
 
     async def cleanup(app):
         await plex_api_handler.close()
