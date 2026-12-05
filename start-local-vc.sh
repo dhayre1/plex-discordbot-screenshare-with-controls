@@ -12,7 +12,7 @@ sleep 2
 
 DISP=":$(ls /tmp/.X11-unix/ 2>/dev/null | head -n 1 | tr -d 'X')"
 if command -v google-chrome >/dev/null 2>&1 && [ "$DISP" != ":" ]; then
-  DISPLAY="$DISP" DBUS_SESSION_BUS_ADDRESS=/dev/null google-chrome --no-sandbox --disable-gpu --disable-dev-shm-usage --ozone-platform=x11 --user-data-dir=/tmp/chrome-vc https://discord.com/app http://127.0.0.1:8080/local/player >/dev/null 2>&1 &
+  DISPLAY="$DISP" DBUS_SESSION_BUS_ADDRESS=/dev/null google-chrome --no-sandbox --disable-gpu --disable-dev-shm-usage --ozone-platform=x11 --user-data-dir=$HOME/.chrome-vc https://discord.com/app http://127.0.0.1:8080/local/player >/dev/null 2>&1 &
 fi
 
 cd plex-discord-bot
